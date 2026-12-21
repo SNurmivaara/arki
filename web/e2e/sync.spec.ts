@@ -269,6 +269,34 @@ test("only staples marked for the pantry show up there", async ({ browser }) => 
   await expect(page.getByText(berries, { exact: true })).toHaveCount(0);
 });
 
+test("an item added by mistake comes off the list without going in the cart", async ({ browser }) => {
+  const page = await phone(browser, cliPairCode(`Tester Q ${run}`));
+  const flour = `Flour ${run}`;
+  const salt = `Salt ${run}`;
+
+  await page.goto("/#/shopping");
+  await addToList(page, flour);
+  await addToList(page, salt);
+
+  // From the Shopping list, through the item sheet.
+  await page.getByText(salt, { exact: true }).click();
+  await page.getByRole("button", { name: "Take off the list" }).click();
+  await expect(page.getByRole("button", { name: `Got ${salt}` })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: `Put ${salt} back on the list` })).toHaveCount(0);
+
+  // From the Pantry, by tapping the "on the list" tag.
+  await page.getByText(flour, { exact: true }).click();
+  await page.getByRole("switch", { name: "Keep in pantry" }).check();
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.goto("/#/pantry");
+  await page.getByRole("button", { name: `Take ${flour} off the list` }).click();
+  await expect(page.getByRole("button", { name: `Ran out of ${flour}, add to list` })).toBeVisible();
+
+  // Undo puts it back.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByRole("button", { name: `Take ${flour} off the list` })).toBeVisible();
+});
+
 async function dragGrip(page: Page, grip: string, onto: string) {
   const from = (await page.getByRole("button", { name: grip }).boundingBox())!;
   const to = (await page.getByRole("button", { name: onto }).boundingBox())!;

@@ -1,6 +1,7 @@
 <script lang="ts">
   import Icon from "../components/Icon.svelte";
   import SyncDot from "../components/SyncDot.svelte";
+  import { takeOffList } from "../lib/actions";
   import { findItemByName, normalizeName } from "../lib/apply";
   import { dragToSection } from "../lib/dragsort";
   import type { Item } from "../lib/gen/Item";
@@ -81,11 +82,14 @@
                   <div class="row-title">{item.name}</div>
                 </button>
                 {#if item.state === "need"}
-                  <span class="tag">on the list</span>
+                  <button class="need on" data-no-drag aria-label="Take {item.name} off the list"
+                    onclick={() => takeOffList(item)}>
+                    <Icon name="check" size={16} /> On list
+                  </button>
                 {:else}
-                  <button class="icon-btn plus" data-no-drag aria-label="Ran out of {item.name}, add to list"
+                  <button class="need" data-no-drag aria-label="Ran out of {item.name}, add to list"
                     onclick={() => ranOut(item)}>
-                    <Icon name="plus" />
+                    Need
                   </button>
                 {/if}
               </div>
@@ -132,15 +136,25 @@
     padding: 6px 0;
     text-align: left;
   }
-  .plus {
-    color: var(--accent);
-  }
-  .tag {
-    font-size: 13px;
-    color: var(--accent);
-    background: var(--accent-soft);
+  /* Same spot and size in both states, so the row doesn't jump when tapped. */
+  .need {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 92px;
+    min-height: 40px;
+    padding: 0 14px;
+    border: 1.5px solid var(--accent);
     border-radius: 999px;
-    padding: 4px 10px;
+    background: none;
+    color: var(--accent);
+    font-size: 15px;
+    font-weight: 600;
     white-space: nowrap;
+  }
+  .need.on {
+    background: var(--accent);
+    color: var(--accent-ink);
   }
 </style>
