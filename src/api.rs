@@ -3,14 +3,31 @@
 
 use axum::Json;
 use axum::extract::{Extension, Path, State};
+use axum::http::StatusCode;
 use chrono::{DateTime, NaiveDate, NaiveTime, Utc};
 use serde::{Deserialize, Serialize};
+use std::time::Duration;
 use uuid::Uuid;
 
 use crate::SharedState;
 use crate::auth::Device;
 use crate::digest::{self, Notification};
 use crate::error::{AppError, AppResult};
+
+/// Readiness for monitoring: 503 when Postgres can't be reached. The container
+/// healthcheck stays on /api/health, so a database outage doesn't get Arki
+/// restarted or pulled from the proxy while the app shell can still be served.
+pub async fn ready(State(state): State<SharedState>) -> (StatusCode, &'static str) {
+    let check = sqlx::query("SELECT 1").execute(&state.pool);
+    match tokio::time::timeout(Duration::from_secs(3), check).await {
+        Ok(Ok(_)) => (StatusCode::OK, "ok"),
+        Ok(Err(e)) => {
+            tracing::warn!("readiness check failed: {e}");
+            (StatusCode::SERVICE_UNAVAILABLE, "database unavailable")
+        }
+        Err(_) => (StatusCode::SERVICE_UNAVAILABLE, "database timeout"),
+    }
+}
 
 #[derive(Serialize)]
 pub struct Me {

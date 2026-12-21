@@ -34,8 +34,14 @@ pub async fn notify_change(tx: &mut Transaction<'static, Postgres>) -> sqlx::Res
 pub async fn connect(url: &str) -> anyhow::Result<PgPool> {
     let pool = sqlx::postgres::PgPoolOptions::new()
         .max_connections(10)
+        // Fail fast when Postgres is unreachable instead of hanging requests for 30s.
+        .acquire_timeout(std::time::Duration::from_secs(5))
         .connect(url)
         .await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
+    let mut migrator = sqlx::migrate!("./migrations");
+    // Migrations are additive only, so an older release still runs against a newer
+    // schema. Without this, rolling back the image would refuse to start.
+    migrator.set_ignore_missing(true);
+    migrator.run(&pool).await?;
     Ok(pool)
 }
