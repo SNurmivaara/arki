@@ -39,14 +39,14 @@ Assigning chores to a person, priorities, labels, projects, snoozing, quantities
   - A brand-new item goes into **Unsorted** at the top of the list without asking. Hold it and drag it to its section (a mouse can just drag). From then on the item remembers its section.
   - An item can carry an optional note ("2", "1.5 l skimmed"). The note is cleared when the item is bought.
 - Ticking an item moves it to **In cart** and it counts as *have* in the Pantry. Every phone shares the cart, so when you shop together you see what's already in the basket, and a mis-tap can be undone.
+- An item added by mistake (or bought somewhere else) comes off the list with **Take off the list** in its sheet. It skips the cart.
 - A shopping trip ends on its own: anything ticked more than 3 hours ago leaves the cart. **Done shopping** ends it right away on every phone. Items marked *have* from the Pantry never show up in the cart.
 
 ## Pantry
 
 - The staples you always keep at home (flour, coffee, rice), grouped by section and searchable. One-off ingredients are still remembered for the shopping list (section, suggestions) but stay out of the pantry.
 - An item becomes a staple with **Keep in pantry** in its sheet, or by searching for it in the pantry and tapping **+**.
-- Tap **+** when something runs out and it goes on the list.
-- Items already on the list show an "on the list" tag.
+- Each staple has one button that toggles: **Need** when something runs out puts it on the list, and it turns into a filled **✓ On list**. Tapping that takes it off the list again.
 - Items can be renamed, dragged to another section, or forgotten.
 
 ## Devices and reminders

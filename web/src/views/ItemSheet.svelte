@@ -2,6 +2,7 @@
   import { untrack } from "svelte";
   import SectionPicker from "../components/SectionPicker.svelte";
   import Sheet from "../components/Sheet.svelte";
+  import { takeOffList } from "../lib/actions";
   import { findItemByName } from "../lib/apply";
   import type { Item } from "../lib/gen/Item";
   import { sync } from "../lib/sync.svelte";
@@ -32,6 +33,11 @@
     if (item.state === "need" && note.trim() !== item.note) {
       sync.mutate({ kind: "item.set_note", data: { id: item.id, note: note.trim() } });
     }
+    onclose();
+  }
+
+  function offList() {
+    takeOffList(item);
     onclose();
   }
 
@@ -68,7 +74,10 @@
     </div>
     <button class="btn primary block" type="submit" disabled={!name.trim()}>Save</button>
   </form>
-  <button class="btn danger block forget" onclick={forget}>
+  {#if item.state === "need"}
+    <button class="btn block secondary-action" onclick={offList}>Take off the list</button>
+  {/if}
+  <button class="btn danger block secondary-action" onclick={forget}>
     {confirmForget ? "Tap again to forget it" : "Forget this item"}
   </button>
 </Sheet>
@@ -82,7 +91,7 @@
     min-height: 48px;
     margin-bottom: 12px;
   }
-  .forget {
+  .secondary-action {
     margin-top: 12px;
   }
   .error {
