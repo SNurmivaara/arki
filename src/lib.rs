@@ -72,6 +72,7 @@ pub fn router(state: SharedState) -> Router {
 
     Router::new()
         .route("/api/health", get(|| async { "ok" }))
+        .route("/api/ready", get(api::ready))
         .route("/api/pair", post(auth::pair))
         .merge(authed)
         .route("/manifest.webmanifest", get(web::manifest))

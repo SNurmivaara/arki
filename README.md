@@ -66,7 +66,8 @@ Releases: publish a GitHub release `vX.Y.Z` and the image is pushed to GHCR.
 ```
 src/             Rust server: ops.rs (applying ops), sync.rs (pull + SSE), recurrence.rs,
                  auth.rs (pairing), push.rs (Web Push), digest.rs (morning reminder)
-migrations/      Plain SQL, applied on startup. Never edit a released migration.
+migrations/      Plain SQL, applied on startup. Never edit a released migration, and keep them
+                 additive (new columns nullable or defaulted) so the previous image still runs.
 web/src/lib/     Sync engine (sync.svelte.ts), local op application (apply.ts), recurrence.ts
 web/src/views/   Chores, Shopping, Pantry, Settings, pairing screens
 web/e2e/         Playwright tests
