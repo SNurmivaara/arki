@@ -1,0 +1,19 @@
+# Arki: one container, using an existing Postgres.
+#
+#   1. Create the database once (see create-db.sql).
+#   2. Copy .env.example to .env and fill it in.
+#   3. docker compose up -d
+#   4. docker exec -it arki arki pair --member "<your name>"  and open the link on your phone.
+#
+# Serve this port over HTTPS without a login proxy in front: Arki pairs devices
+# itself, and a proxy login would bring back the expiring sessions that pairing
+# exists to avoid.
+
+services:
+  arki:
+    image: ghcr.io/snurmivaara/arki:${VERSION:-latest}
+    container_name: arki
+    restart: unless-stopped
+    env_file: .env
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${ARKI_PORT:-8090}:8080"

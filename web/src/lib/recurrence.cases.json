@@ -1,0 +1,21 @@
+[
+  { "name": "after_done weekly, done a day late", "repeat": { "every": 1, "unit": "week", "mode": "after_done", "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2026-12-22", "expected": "2026-12-29" },
+  { "name": "after_done every 3 days, done early", "repeat": { "every": 3, "unit": "day", "mode": "after_done", "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2026-12-20", "expected": "2026-12-23" },
+  { "name": "after_done monthly clamps Jan 31", "repeat": { "every": 1, "unit": "month", "mode": "after_done", "anchor": "2026-01-31" }, "due": "2026-01-31", "done_on": "2026-01-31", "expected": "2026-02-28" },
+  { "name": "after_done monthly leap year", "repeat": { "every": 1, "unit": "month", "mode": "after_done", "anchor": "2028-01-31" }, "due": "2028-01-31", "done_on": "2028-01-31", "expected": "2028-02-29" },
+  { "name": "after_done every 2 weeks over new year", "repeat": { "every": 2, "unit": "week", "mode": "after_done", "anchor": "2026-12-21" }, "due": null, "done_on": "2026-12-21", "expected": "2027-01-04" },
+  { "name": "fixed Mondays on time", "repeat": { "every": 1, "unit": "week", "mode": "fixed", "weekdays": [1], "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2026-12-21", "expected": "2026-12-28" },
+  { "name": "fixed Mondays done Thursday", "repeat": { "every": 1, "unit": "week", "mode": "fixed", "weekdays": [1], "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2026-12-24", "expected": "2026-12-28" },
+  { "name": "fixed Mondays missed two weeks", "repeat": { "every": 1, "unit": "week", "mode": "fixed", "weekdays": [1], "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2027-01-06", "expected": "2027-01-11" },
+  { "name": "fixed Mondays done early", "repeat": { "every": 1, "unit": "week", "mode": "fixed", "weekdays": [1], "anchor": "2026-12-21" }, "due": "2026-12-28", "done_on": "2026-12-24", "expected": "2027-01-04" },
+  { "name": "fixed every 2 weeks Mon+Thu", "repeat": { "every": 2, "unit": "week", "mode": "fixed", "weekdays": [1, 4], "anchor": "2026-12-21" }, "due": "2026-12-24", "done_on": "2026-12-24", "expected": "2027-01-04" },
+  { "name": "fixed every 2 weeks Mon+Thu, Monday to Thursday", "repeat": { "every": 2, "unit": "week", "mode": "fixed", "weekdays": [1, 4], "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2026-12-21", "expected": "2026-12-24" },
+  { "name": "fixed every 2 weeks, anchor weekday", "repeat": { "every": 2, "unit": "week", "mode": "fixed", "anchor": "2026-12-21" }, "due": "2026-12-21", "done_on": "2026-12-21", "expected": "2027-01-04" },
+  { "name": "fixed monthly 31st into February", "repeat": { "every": 1, "unit": "month", "mode": "fixed", "month_day": 31, "anchor": "2026-01-31" }, "due": "2026-01-31", "done_on": "2026-01-31", "expected": "2026-02-28" },
+  { "name": "fixed monthly 31st back to March 31", "repeat": { "every": 1, "unit": "month", "mode": "fixed", "month_day": 31, "anchor": "2026-01-31" }, "due": "2026-02-28", "done_on": "2026-02-28", "expected": "2026-03-31" },
+  { "name": "fixed quarterly, done late", "repeat": { "every": 3, "unit": "month", "mode": "fixed", "month_day": 1, "anchor": "2026-01-01" }, "due": "2026-01-01", "done_on": "2026-02-15", "expected": "2026-04-01" },
+  { "name": "fixed monthly over new year", "repeat": { "every": 1, "unit": "month", "mode": "fixed", "month_day": 15, "anchor": "2026-01-15" }, "due": "2026-12-15", "done_on": "2026-12-20", "expected": "2027-01-15" },
+  { "name": "fixed every 10 days on time", "repeat": { "every": 10, "unit": "day", "mode": "fixed", "anchor": "2026-12-01" }, "due": "2026-12-21", "done_on": "2026-12-21", "expected": "2026-12-31" },
+  { "name": "fixed every 10 days, late skips missed", "repeat": { "every": 10, "unit": "day", "mode": "fixed", "anchor": "2026-12-01" }, "due": "2026-12-11", "done_on": "2026-12-25", "expected": "2026-12-31" },
+  { "name": "fixed daily across DST change", "repeat": { "every": 1, "unit": "day", "mode": "fixed", "anchor": "2026-03-28" }, "due": "2026-03-29", "done_on": "2026-03-29", "expected": "2026-03-30" }
+]

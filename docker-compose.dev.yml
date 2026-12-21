@@ -1,0 +1,14 @@
+# Local development database. The app itself runs on the host with `cargo run`.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: arki
+      POSTGRES_PASSWORD: arki
+      POSTGRES_DB: arki
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - arki-dev-pg:/var/lib/postgresql
+volumes:
+  arki-dev-pg:
