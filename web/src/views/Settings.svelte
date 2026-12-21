@@ -1,10 +1,11 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import Disclosure from "../components/Disclosure.svelte";
   import Icon from "../components/Icon.svelte";
   import { api, type DeviceInfo, type PairCode } from "../lib/api";
   import { ago } from "../lib/dates";
   import { between, hiddenSections, sectionOrder, sortedSections, sortedStores } from "../lib/queries";
+  import { dragToReorder, moved } from "../lib/dragsort";
   import { base64UrlToBytes, isIOS, isStandalone } from "../lib/platform";
   import { router } from "../lib/router.svelte";
   import { sync } from "../lib/sync.svelte";
@@ -20,6 +21,7 @@
   let pushError = $state("");
   let busy = $state(false);
   let newSection = $state("");
+  let newSectionShown = $state(true);
   let newStore = $state("");
   let openStore = $state<string | null>(null);
   let confirm = $state<string | null>(null);
@@ -48,6 +50,21 @@
     }
   }
   onMount(loadDevices);
+
+  // A pending "Sure?" gives way to any press or key anywhere but its own button.
+  $effect(() => {
+    const key = confirm;
+    if (!key) return;
+    const dismiss = (e: Event) => {
+      if (!(e.target as Element | null)?.closest?.(`[data-confirm="${key}"]`)) confirm = null;
+    };
+    window.addEventListener("pointerdown", dismiss, true);
+    window.addEventListener("keydown", dismiss, true);
+    return () => {
+      window.removeEventListener("pointerdown", dismiss, true);
+      window.removeEventListener("keydown", dismiss, true);
+    };
+  });
 
   function twoTap(key: string, run: () => void) {
     if (confirm === key) {
@@ -141,13 +158,24 @@
     else await loadDevices();
   }
 
-  // Sections
-  function moveSection(index: number, dir: -1 | 1) {
+  /** Arrow keys on a grip move its row by one, keeping focus on the grip. */
+  async function nudge(e: KeyboardEvent, index: number, length: number, move: (from: number, to: number) => void) {
+    const dir = e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0;
     const target = index + dir;
-    if (target < 0 || target >= sections.length) return;
-    const neighbours = dir === -1 ? [sections[target - 1], sections[target]] : [sections[target], sections[target + 1]];
-    const s = sections[index];
-    sync.mutate({ kind: "section.upsert", data: { id: s.id, name: s.name, pos: between(neighbours[0]?.pos, neighbours[1]?.pos) } });
+    if (!dir || target < 0 || target >= length) return;
+    e.preventDefault();
+    const handle = (e.currentTarget as HTMLElement).dataset.reorderHandle;
+    move(index, target);
+    await tick();
+    document.querySelector<HTMLElement>(`[data-reorder-handle="${handle}"]`)?.focus();
+  }
+
+  // Sections
+  function moveSection(from: number, to: number) {
+    const s = sections[from];
+    const rest = sections.filter((x) => x.id !== s.id);
+    const pos = between(rest[to - 1]?.pos, rest[to]?.pos);
+    sync.mutate({ kind: "section.upsert", data: { id: s.id, name: s.name, pos } });
   }
 
   function renameSection(id: string, name: string) {
@@ -161,18 +189,26 @@
     e.preventDefault();
     if (!newSection.trim()) return;
     const last = sections[sections.length - 1];
-    sync.mutate({ kind: "section.upsert", data: { id: uuidv7(), name: newSection.trim(), pos: between(last?.pos, undefined) } });
+    const id = uuidv7();
+    sync.mutate({ kind: "section.upsert", data: { id, name: newSection.trim(), pos: between(last?.pos, undefined) } });
+    if (!newSectionShown) {
+      for (const store of stores) {
+        sync.mutate({ kind: "store.upsert", data: { ...store, hidden_sections: [...store.hidden_sections, id] } });
+      }
+    }
     newSection = "";
   }
 
   // Stores
-  function moveInStore(storeId: string, index: number, dir: -1 | 1) {
+  function moveInStore(storeId: string, from: number, to: number) {
     const store = sync.data.stores[storeId];
-    const order = sectionOrder(sync.data, storeId).map((s) => s.id);
-    const target = index + dir;
-    if (!store || target < 0 || target >= order.length) return;
-    [order[index], order[target]] = [order[target], order[index]];
+    if (!store) return;
+    const order = moved(sectionOrder(sync.data, storeId).map((s) => s.id), from, to);
     sync.mutate({ kind: "store.upsert", data: { ...store, section_order: order } });
+  }
+
+  function moveInOpenStore(from: number, to: number) {
+    if (openStore) moveInStore(openStore, from, to);
   }
 
   function toggleInStore(storeId: string, sectionId: string) {
@@ -216,19 +252,26 @@
 
   <div class="card">
     <Disclosure title="Shopping sections" summary={String(sections.length)}>
+      <div {@attach dragToReorder(moveSection)}>
       {#each sections as s, i (s.id)}
-        <div class="row compact">
+        <div class="row compact grip-row" data-reorder-row>
+          <button class="icon-btn" aria-label="Reorder {s.name}" title="Drag, or use the arrow keys" data-reorder-handle="sec-{s.id}"
+            onkeydown={(e) => nudge(e, i, sections.length, moveSection)}><Icon name="grip" size={20} /></button>
           <input value={s.name} aria-label="Section name" maxlength="60" onchange={(e) => renameSection(s.id, e.currentTarget.value)} />
-          <button class="icon-btn" aria-label="Move up" disabled={i === 0} onclick={() => moveSection(i, -1)}><Icon name="up" size={20} /></button>
-          <button class="icon-btn" aria-label="Move down" disabled={i === sections.length - 1} onclick={() => moveSection(i, 1)}><Icon name="down" size={20} /></button>
-          <button class="icon-btn" aria-label="Delete section"
+          <button class="icon-btn" aria-label="Delete section" data-confirm="sec-{s.id}"
             onclick={() => usage[s.id] ? toast.show(`${usage[s.id]} items use ${s.name}. Move them first.`) : twoTap(`sec-${s.id}`, () => sync.mutate({ kind: "section.delete", data: { id: s.id } }))}>
             {#if confirm === `sec-${s.id}`}<span class="sure">Sure?</span>{:else}<Icon name="x" size={20} />{/if}
           </button>
         </div>
       {/each}
+      </div>
       <form class="row" onsubmit={addSection}>
         <input bind:value={newSection} placeholder="New section" maxlength="60" />
+        {#if stores.length}
+          <button type="button" class={["icon-btn", !newSectionShown && "is-off"]} aria-pressed={newSectionShown}
+            aria-label="Show new section in stores" title={newSectionShown ? "Shown in every store" : "Hidden in every store"}
+            onclick={() => (newSectionShown = !newSectionShown)}><Icon name={newSectionShown ? "eye" : "eye-off"} size={20} /></button>
+        {/if}
         <button class="btn" disabled={!newSection.trim()}>Add</button>
       </form>
     </Disclosure>
@@ -240,19 +283,19 @@
           <button class="btn small" onclick={() => (openStore = openStore === store.id ? null : store.id)}>
             {openStore === store.id ? "Done" : "Order"}
           </button>
-          <button class="icon-btn" aria-label="Delete store" onclick={() => twoTap(`store-${store.id}`, () => sync.mutate({ kind: "store.delete", data: { id: store.id } }))}>
+          <button class="icon-btn" aria-label="Delete store" data-confirm="store-{store.id}" onclick={() => twoTap(`store-${store.id}`, () => sync.mutate({ kind: "store.delete", data: { id: store.id } }))}>
             {#if confirm === `store-${store.id}`}<span class="sure">Sure?</span>{:else}<Icon name="x" size={20} />{/if}
           </button>
         </div>
         {#if openStore === store.id}
-          <div class="order">
+          <div class="order" {@attach dragToReorder(moveInOpenStore)}>
             {#each openOrder as s, i (s.id)}
-              <div class={["row compact", openHidden.has(s.id) && "off"]}>
+              <div class={["row compact grip-row", openHidden.has(s.id) && "off"]} data-reorder-row>
+                <button class="icon-btn" aria-label="Reorder {s.name} at {store.name}" title="Drag, or use the arrow keys"
+                  data-reorder-handle="order-{s.id}" onkeydown={(e) => nudge(e, i, openOrder.length, moveInOpenStore)}><Icon name="grip" size={20} /></button>
                 <span class="row-main">{i + 1}. {s.name}</span>
                 <button class="icon-btn" aria-label="{openHidden.has(s.id) ? 'Show' : 'Hide'} {s.name} at {store.name}"
                   onclick={() => toggleInStore(store.id, s.id)}><Icon name={openHidden.has(s.id) ? "eye-off" : "eye"} size={20} /></button>
-                <button class="icon-btn" aria-label="Move up" disabled={i === 0} onclick={() => moveInStore(store.id, i, -1)}><Icon name="up" size={20} /></button>
-                <button class="icon-btn" aria-label="Move down" disabled={i === openOrder.length - 1} onclick={() => moveInStore(store.id, i, 1)}><Icon name="down" size={20} /></button>
               </div>
             {/each}
           </div>
@@ -299,7 +342,7 @@
               <div class="row-title">{d.member_name} · {d.name || "Device"} {d.this_device ? "(this one)" : ""}</div>
               <div class="row-sub">Last used {ago(d.last_seen_at.slice(0, 10))}</div>
             </div>
-            <button class="btn danger small" onclick={() => twoTap(`dev-${d.id}`, () => revoke(d))}>
+            <button class="btn danger small" data-confirm="dev-{d.id}" onclick={() => twoTap(`dev-${d.id}`, () => revoke(d))}>
               {confirm === `dev-${d.id}` ? "Sure?" : d.this_device ? "Sign out" : "Remove"}
             </button>
           </div>
@@ -373,8 +416,18 @@
     padding: 6px 12px;
     font-size: 14px;
   }
-  .icon-btn:disabled {
-    opacity: 0.25;
+  .row.grip-row {
+    gap: 4px;
+    padding-left: 2px;
+  }
+  .grip-row .row-main {
+    margin-left: 4px;
+  }
+  .grip-row[data-reorder-row] {
+    background: inherit;
+  }
+  .icon-btn.is-off {
+    opacity: 0.6;
   }
   .sure {
     font-size: 12px;

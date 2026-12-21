@@ -167,3 +167,140 @@ export function dragToSection(options: Options): Attachment<HTMLElement> {
     };
   };
 }
+
+// Reorder rows within one list by dragging a handle. The handle takes the
+// gesture straight away (it has touch-action: none), so there's no long press.
+//
+// Rows carry `data-reorder-row`; the grip inside each carries `data-reorder-handle`.
+// While dragging, the other rows slide aside to show where the row will land.
+export function dragToReorder(ondrop: (from: number, to: number) => void): Attachment<HTMLElement> {
+  return (root) => {
+    let rows: HTMLElement[] = [];
+    let source: HTMLElement | null = null;
+    let ghost: HTMLElement | null = null;
+    let pointerId = -1;
+    let from = -1;
+    let to = -1;
+    let step = 0;
+    let lastY = 0;
+    let grabOffset = 0;
+    let scrollStart = 0;
+    let mids: number[] = [];
+    let frame = 0;
+
+    function onDown(e: PointerEvent) {
+      if (e.button !== 0 || source) return;
+      const handle = (e.target as HTMLElement).closest("[data-reorder-handle]");
+      const row = handle?.closest<HTMLElement>("[data-reorder-row]");
+      if (!row || !root.contains(row)) return;
+      e.preventDefault();
+      rows = [...root.querySelectorAll<HTMLElement>("[data-reorder-row]")];
+      if (rows.length < 2) return;
+      source = row;
+      pointerId = e.pointerId;
+      from = to = rows.indexOf(row);
+      lastY = e.clientY;
+      scrollStart = window.scrollY;
+      const rect = row.getBoundingClientRect();
+      step = rect.height;
+      grabOffset = lastY - rect.top;
+      // Midpoints in page coordinates, so autoscroll doesn't throw them off.
+      mids = rows.map((r) => {
+        const b = r.getBoundingClientRect();
+        return b.top + b.height / 2 + scrollStart;
+      });
+      ghost = row.cloneNode(true) as HTMLElement;
+      ghost.classList.add("drag-ghost");
+      Object.assign(ghost.style, { left: `${rect.left}px`, width: `${rect.width}px`, height: `${rect.height}px` });
+      document.body.appendChild(ghost);
+      row.classList.add("reorder-source");
+      root.classList.add("reordering");
+      document.documentElement.classList.add("dragging");
+      navigator.vibrate?.(12);
+      track();
+      frame = requestAnimationFrame(autoscroll);
+    }
+
+    function onMove(e: PointerEvent) {
+      if (!source || e.pointerId !== pointerId) return;
+      lastY = e.clientY;
+      track();
+    }
+
+    function track() {
+      if (!ghost) return;
+      ghost.style.top = `${lastY - grabOffset}px`;
+      // Where the dragged row's centre sits among the others' centres.
+      const centre = lastY - grabOffset + step / 2 + window.scrollY;
+      let index = 0;
+      for (let i = 0; i < rows.length; i++) if (i !== from && mids[i] < centre) index++;
+      if (index === to) return;
+      to = index;
+      rows.forEach((r, i) => {
+        const shift = i > from && i <= to ? -step : i < from && i >= to ? step : 0;
+        r.style.transform = i === from ? `translateY(${(to - from) * step}px)` : shift ? `translateY(${shift}px)` : "";
+      });
+    }
+
+    function autoscroll() {
+      if (!source) return;
+      const bottomEdge = window.innerHeight - EDGE_PX - 64;
+      const speed =
+        lastY < EDGE_PX ? -Math.ceil((EDGE_PX - lastY) / 6) : lastY > bottomEdge ? Math.ceil((lastY - bottomEdge) / 6) : 0;
+      if (speed) {
+        window.scrollBy(0, speed);
+        track();
+      }
+      frame = requestAnimationFrame(autoscroll);
+    }
+
+    function onUp(e: PointerEvent) {
+      if (!source || e.pointerId !== pointerId) return;
+      const [a, b] = [from, to];
+      reset();
+      if (a !== b) ondrop(a, b);
+    }
+
+    function onCancel(e: PointerEvent) {
+      if (e.pointerId === pointerId) reset();
+    }
+
+    function reset() {
+      cancelAnimationFrame(frame);
+      ghost?.remove();
+      ghost = null;
+      for (const r of rows) r.style.transform = "";
+      source?.classList.remove("reorder-source");
+      root.classList.remove("reordering");
+      document.documentElement.classList.remove("dragging");
+      source = null;
+      rows = [];
+      pointerId = -1;
+    }
+
+    function onTouchMove(e: TouchEvent) {
+      if (source) e.preventDefault();
+    }
+
+    root.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointercancel", onCancel);
+    window.addEventListener("touchmove", onTouchMove, { passive: false });
+    return () => {
+      reset();
+      root.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointercancel", onCancel);
+      window.removeEventListener("touchmove", onTouchMove);
+    };
+  };
+}
+
+/** Move one entry of a list, as the reorder drag reports it. */
+export function moved<T>(list: T[], from: number, to: number): T[] {
+  const next = [...list];
+  next.splice(to, 0, ...next.splice(from, 1));
+  return next;
+}

@@ -268,3 +268,87 @@ test("only staples marked for the pantry show up there", async ({ browser }) => 
   await page.getByRole("button", { name: "Save" }).click();
   await expect(page.getByText(berries, { exact: true })).toHaveCount(0);
 });
+
+async function dragGrip(page: Page, grip: string, onto: string) {
+  const from = (await page.getByRole("button", { name: grip }).boundingBox())!;
+  const to = (await page.getByRole("button", { name: onto }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(to.x + to.width / 2, to.y + 4, { steps: 12 });
+  await page.mouse.up();
+}
+
+test("sections and store order can be dragged into place", async ({ browser }) => {
+  const page = await phone(browser, cliPairCode(`Tester J ${run}`));
+  const name = `Florist ${run}`;
+  await page.goto("/#/settings");
+  await page.getByRole("button", { name: /Shopping sections/ }).click();
+  await page.getByPlaceholder("New section").fill(name);
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+
+  // The new section is last; drag it to the top.
+  const first = await page.getByRole("button", { name: /^Reorder / }).first().getAttribute("aria-label");
+  await dragGrip(page, `Reorder ${name}`, first!);
+  await expect(page.getByRole("button", { name: /^Reorder / }).first()).toHaveAccessibleName(`Reorder ${name}`);
+  await expect
+    .poll(async () => {
+      const body = await (await page.request.get("/api/sync?since=0")).json();
+      const live = body.changes.sections.filter((s: { deleted: boolean }) => !s.deleted);
+      const min = Math.min(...live.map((s: { pos: number }) => s.pos));
+      return live.find((s: { name: string }) => s.name === name)?.pos === min;
+    })
+    .toBe(true);
+
+  // A store's own order: drag Florist from the bottom to the top there too.
+  await page.getByRole("button", { name: /Stores/ }).click();
+  await page.getByRole("button", { name: "Order", exact: true }).first().click();
+  const store = (await page.getByRole("button", { name: /^Reorder .+ at / }).first().getAttribute("aria-label"))!.split(" at ")[1];
+  const grips = page.getByRole("button", { name: new RegExp(`^Reorder .+ at ${store}$`) });
+  const count = await grips.count();
+  await grips.last().scrollIntoViewIfNeeded();
+  const last = (await grips.last().getAttribute("aria-label"))!;
+  const above = (await grips.nth(count - 4).getAttribute("aria-label"))!;
+  await dragGrip(page, last, above);
+  await expect(grips.nth(count - 4)).toHaveAccessibleName(last);
+
+  // The keyboard works too: arrow down moves it back one place.
+  await grips.nth(count - 4).press("ArrowDown");
+  await expect(grips.nth(count - 3)).toHaveAccessibleName(last);
+  await expect(grips.nth(count - 3)).toBeFocused();
+});
+
+test("delete asks once more, and anything else cancels the question", async ({ browser }) => {
+  const page = await phone(browser, cliPairCode(`Tester K ${run}`));
+  const name = `Kiosk ${run}`;
+  await page.goto("/#/settings");
+  await page.getByRole("button", { name: /Shopping sections/ }).click();
+  await page.getByPlaceholder("New section").fill(name);
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+
+  const row = page.locator("[data-reorder-row]", { has: page.getByRole("button", { name: `Reorder ${name}` }) });
+  await row.getByRole("button", { name: "Delete section" }).click();
+  await expect(row.getByText("Sure?")).toBeVisible();
+  await page.getByRole("heading", { name: "Settings" }).click();
+  await expect(row.getByText("Sure?")).toHaveCount(0);
+
+  await row.getByRole("button", { name: "Delete section" }).click();
+  await row.getByRole("button", { name: "Delete section" }).click();
+  await expect(row).toHaveCount(0);
+});
+
+test("a new section can start hidden in every store", async ({ browser }) => {
+  const page = await phone(browser, cliPairCode(`Tester L ${run}`));
+  const name = `Garden ${run}`;
+  await page.goto("/#/settings");
+  await page.getByRole("button", { name: /Shopping sections/ }).click();
+  const shown = page.getByRole("button", { name: "Show new section in stores" });
+  await expect(shown).toHaveAttribute("aria-pressed", "true");
+  await shown.click();
+  await expect(shown).toHaveAttribute("aria-pressed", "false");
+  await page.getByPlaceholder("New section").fill(name);
+  await page.getByRole("button", { name: "Add", exact: true }).first().click();
+
+  await page.getByRole("button", { name: /Stores/ }).click();
+  await page.getByRole("button", { name: "Order", exact: true }).first().click();
+  await expect(page.getByRole("button", { name: new RegExp(`^Show ${name} at `) })).toBeVisible();
+});

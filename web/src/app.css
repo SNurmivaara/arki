@@ -382,6 +382,21 @@ html.dragging * {
   background: var(--accent-soft);
 }
 
+/* Reordering a list by its grip (dragToReorder in lib/dragsort.ts) */
+[data-reorder-handle] {
+  touch-action: none;
+  cursor: grab;
+}
+
+.reordering [data-reorder-row] {
+  transition: transform 0.15s;
+}
+
+.reordering .reorder-source {
+  visibility: hidden;
+  transition: none;
+}
+
 .drop-target .group-title {
   color: var(--accent);
 }
