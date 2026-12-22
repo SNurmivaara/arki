@@ -84,6 +84,10 @@ pub fn router(state: SharedState) -> Router {
             HeaderValue::from_static("nosniff"),
         ))
         .layer(SetResponseHeaderLayer::overriding(
+            HeaderName::from_static("x-arki-build"),
+            HeaderValue::from_str(&web::BUILD_ID).unwrap_or(HeaderValue::from_static("")),
+        ))
+        .layer(SetResponseHeaderLayer::overriding(
             HeaderName::from_static("referrer-policy"),
             HeaderValue::from_static("no-referrer"),
         ))

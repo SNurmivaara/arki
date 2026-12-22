@@ -1,6 +1,7 @@
 //! Serves the Svelte build embedded in the binary, plus the web app manifest.
 
 use std::collections::HashMap;
+use std::sync::LazyLock;
 
 use axum::extract::Query;
 use axum::http::{StatusCode, Uri, header};
@@ -14,6 +15,15 @@ use crate::auth::{is_valid_code, normalize_code};
 #[folder = "web/dist/"]
 #[allow_missing = true]
 struct Assets;
+
+/// Names the embedded frontend build (written by web/vite.config.ts). Every
+/// response carries it, so an open page notices a new release and updates.
+/// Empty when the frontend wasn't built.
+pub static BUILD_ID: LazyLock<String> = LazyLock::new(|| {
+    Assets::get("build.txt")
+        .map(|f| String::from_utf8_lossy(&f.data).trim().to_owned())
+        .unwrap_or_default()
+});
 
 const MANIFEST_LINK: &str = r#"<link rel="manifest" href="/manifest.webmanifest">"#;
 
@@ -54,7 +64,9 @@ pub async fn manifest(Query(q): Query<HashMap<String, String>>) -> Response {
 
 pub async fn static_handler(uri: Uri) -> Response {
     let path = uri.path().trim_start_matches('/');
-    if path.starts_with("api/") {
+    // A page from an older release may ask for assets this one no longer has:
+    // answering with index.html would hand it HTML as a script.
+    if path.starts_with("api/") || (path.starts_with("assets/") && Assets::get(path).is_none()) {
         return (
             StatusCode::NOT_FOUND,
             axum::Json(json!({ "error": "Not found" })),
@@ -67,7 +79,7 @@ pub async fn static_handler(uri: Uri) -> Response {
         let mime = mime_guess::from_path(path).first_or_octet_stream();
         let cache = if path.starts_with("assets/") {
             "public, max-age=31536000, immutable"
-        } else if path == "sw.js" || path.ends_with(".webmanifest") {
+        } else if path == "sw.js" || path == "build.txt" || path.ends_with(".webmanifest") {
             "no-cache"
         } else {
             "public, max-age=86400"

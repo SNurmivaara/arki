@@ -130,6 +130,61 @@ test("iPhone Safari is told to install before pairing", async ({ browser }) => {
   expect(manifest.start_url).toBe(`/pair/${code}`);
 });
 
+test("an app installed from an invite stays paired when it opens the used invite again", async ({ browser }) => {
+  const code = cliPairCode(`Tester I ${run}`);
+  const page = await phone(browser, code);
+  // A cold start of the installed app goes back to its start_url: the invite.
+  await page.goto(`/pair/${code}`);
+  await expect(page.getByRole("heading", { name: "Chores" })).toBeVisible();
+  await expect(page.getByLabel("Pairing code")).toHaveCount(0);
+  expect((await page.request.get("/api/me")).status()).toBe(200);
+});
+
+test("an open page moves to a new release at the next quiet moment", async ({ browser }) => {
+  // Without a service worker the page reloads by itself. With one, the new
+  // worker's takeover does it, through the same quiet-moment rule. Chromium
+  // fetches sw.js out of Playwright's reach, so that hand-off isn't faked here.
+  const page = await phone(browser, cliPairCode(`Tester R ${run}`), { serviceWorkers: "block" });
+
+  // A deploy: the server starts reporting another build.
+  let release = "";
+  await page.context().route("**/api/**", async (route) => {
+    if (route.request().url().includes("/api/events")) return route.continue(); // never ends
+    const response = await route.fetch();
+    await route.fulfill({ response, headers: { ...response.headers(), "x-arki-build": release } });
+  });
+  const mark = () => page.evaluate(() => ((window as unknown as { stale?: boolean }).stale = true));
+  const stale = () => page.evaluate(() => (window as unknown as { stale?: boolean }).stale === true);
+  const syncNow = () => page.evaluate(() => window.dispatchEvent(new Event("online")));
+
+  // In use: the new release waits for the next tab change.
+  await page.getByRole("link", { name: "Shopping" }).click();
+  await expect(page.getByRole("heading", { name: "Shopping", exact: true })).toBeVisible();
+  await mark();
+  release = "next-1";
+  const synced = page.waitForResponse("**/api/sync**");
+  await syncNow();
+  await synced;
+  await page.waitForTimeout(300);
+  expect(await stale()).toBe(true);
+  await page.getByRole("link", { name: "Pantry" }).click();
+  await expect.poll(stale).toBe(false);
+  await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
+
+  // The reloaded page still doesn't match (this test never serves the new
+  // bundle): it stays put instead of reloading again.
+  await mark();
+  await syncNow();
+  await page.waitForTimeout(500);
+  expect(await stale()).toBe(true);
+
+  // Untouched since it opened: the next release reloads it straight away.
+  release = "next-2";
+  await syncNow();
+  await expect.poll(stale).toBe(false);
+  await expect(page.getByRole("heading", { name: "Pantry", exact: true })).toBeVisible();
+});
+
 test("settings opens from every tab and back returns there", async ({ browser }) => {
   const page = await phone(browser, cliPairCode(`Tester D ${run}`));
   for (const [tab, heading] of [["shopping", "Shopping"], ["pantry", "Pantry"], ["chores", "Chores"]]) {
