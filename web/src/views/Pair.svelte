@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import Icon from "../components/Icon.svelte";
   import { isIOS, isStandalone } from "../lib/platform";
-  import { redeemPairCode } from "../lib/sync.svelte";
+  import { redeemPairCode, sync } from "../lib/sync.svelte";
   import Unpaired from "./Unpaired.svelte";
 
   let { code, ondone }: { code: string; ondone: () => void } = $props();
@@ -12,7 +12,11 @@
   async function redeem() {
     stage = "working";
     try {
-      await redeemPairCode(code);
+      // An app installed from an invite keeps the invite as its start page, so
+      // it opens here on every cold start, long after the code was used. A
+      // paired device ignores the invite rather than burn it and fail.
+      await sync.start();
+      if (sync.status !== "ready") await redeemPairCode(code);
       history.replaceState(null, "", "/#/chores");
       ondone();
     } catch (e) {

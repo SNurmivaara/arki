@@ -1,3 +1,5 @@
+import { noteServerBuild } from "./updates";
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -14,6 +16,7 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  noteServerBuild(res.headers.get("x-arki-build"));
   if (!res.ok) {
     let message = res.statusText;
     try {
